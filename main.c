@@ -4,6 +4,7 @@
 
 
 volatile uint8_t flags;
+volatile uint16_t temporizador;
 
 
 const char* uint8_tToString(uint8_t number)
@@ -57,7 +58,8 @@ void irq_handler_c(void)
     if (VICIRQStatus & (1u << 14))
     {
         flags |= (1u << 0);
-        T0TC = 0;
+        T0TCR = 2u;
+        T0TCR = 1u;
         EXTINT = (1u << 0);
     }
     else if(VICIRQStatus & (1u << 4))
@@ -65,6 +67,8 @@ void irq_handler_c(void)
         if(T0IR & (1u << 0))
         {
             flags |= (1u << 1);
+            T0TCR = 2u;
+            T0TCR = 1u;
             T0IR = (1u << 0);
         }   
     }
@@ -104,17 +108,19 @@ int main(void)
     else
         FIO2SET0 = (1u << 3);
     if(myUart1.configured)
-        uart_print(&myUart1, "hola, versión 2!\r\n");
+        uart_print(&myUart1, "VERSIÓN 0.1 DE LA PRUEBA 5 \r\n");
 
     EXTMODE |= (1u << 0);
     EXTPOLAR &= ~(1u << 0);
     EXTINT = (1u << 0);
     VICIntSelect &= ~(1u << 14);
     
+    temporizador = 1000; // empezamos en 1000 ms -> 1 segundo
+
     PCLKSEL0 &= ~(1u << 3);
     PCLKSEL0 |= (1u << 2);
     T0PR = 3999u;
-    T0MR0 = 5000;
+    T0MR0 = temporizador;
     T0MCR = 3u;
     T0IR = 0xFFu;
     VICIntSelect &= ~(1u << 4);
@@ -125,22 +131,36 @@ int main(void)
     VICIntEnable |=(1u << 14);
     VICIntEnable |=(1u << 4);
     T0TCR = 1u;
+
     while(1)
     {
-        uart_print(&myUart1, "me voy a dormir! \r\n");
         PCON |= (1u << 0);
         if(flags)
         {
-            if (flags & (1u << 0))
-                uart_print(&myUart1, "botón pulsado!\r\n ");
-            else
-                uart_print(&myUart1, "tiempo expirado!\r\n "); 
-            counter++;
-            FIO2CLR0 = ~counter; 
-            FIO2SET0 = counter;
-            uart_print(&myUart1, "printing number: ");
-            uart_print(&myUart1, uint8_tToString(counter));
-            uart_print(&myUart1, "\r\n");
+            if (flags & (1u << 0)) {
+                if (temporizador < 32000) {
+                    uart_print(&myUart1, "botón pulsado! Duplicando el temporizador...\r\n ");
+                    temporizador *= 2;
+                }
+
+                else {
+                    uart_print(&myUart1, "botón pulsado! Se han alcanzado los 32 seg. Reiniciando el ciclo...\r\n");
+                    temporizador = 1000;
+                }
+
+                T0MR0 = temporizador;
+            }
+
+            else if (flags & (1u << 1)) {
+                uart_print(&myUart1, "tiempo expirado! sumando el contador...\r\n "); 
+                counter++;
+                FIO2CLR0 = ~counter; 
+                FIO2SET0 = counter;
+                uart_print(&myUart1, "printing number: ");
+                uart_print(&myUart1, uint8_tToString(counter));
+                uart_print(&myUart1, "\r\n");
+            }
+
             flags = 0;
         }
     }
